@@ -6,7 +6,7 @@
  */
 var Logic = (function () {
   'use strict';
-  var VERSION = 6;
+  var VERSION = 7;
   var P = (typeof PERSONAL !== 'undefined' && PERSONAL) ? PERSONAL : {};
   var NAMES = P.names || { me: '나', mg: '친구', mom: '엄마', imo: '이모' };
   var WHO = { me: NAMES.me, mg: NAMES.mg, mom: NAMES.mom, imo: NAMES.imo, pending: '확인 필요' };
@@ -462,7 +462,7 @@ var Logic = (function () {
       if (x.r.a !== x.t.a) out.amt.push({ id: x.t.id, i: x.r.i, d: x.r.d, m: x.t.m, a: x.t.a, b: x.r.a, fx: x.t.needKrw ? x.t.fx : '' });
       else out.same++;
       if (x.r.who && x.r.who !== x.t.who) out.who.push({ id: x.t.id, d: x.r.d, m: x.r.m, a: x.r.a, from: x.t.who, to: x.r.who });
-      if (x.r.c && x.r.c !== x.t.c) out.cat.push({ id: x.t.id, d: x.r.d, m: x.t.m, a: x.r.a, from: x.t.c, to: x.r.c });
+      if (x.r.c && x.r.c !== x.t.c && x.t.cBy !== 'user') out.cat.push({ id: x.t.id, d: x.r.d, m: x.t.m, a: x.r.a, from: x.t.c, to: x.r.c });
     });
     rows.forEach(function (r) { out.sum.stmt += r.a; if (!ru[r.i]) { var w = stmtWho(s, r); out.miss.push({ i: r.i, d: r.d, m: r.m, a: r.a, who: w.who, why: w.why, sug: w.sug || '', c: r.c || catOf(s, r.m, classify(r.m)) }); } });
     // 월말 결제는 카드사 확정이 늦을 수 있어 바로 빼라고 하지 않는다
@@ -528,6 +528,11 @@ var Logic = (function () {
       t.who = a.v; t.by = 'user'; t.why = whoName(a.v) + '로 직접 선택'; delete t.sug;
       if (a.learn) learn(s, t, a.v);
       return { ok: true };
+    },
+    setCat: function (s, a) {  // 분야 고치기. 같은 가게는 다음부터 그렇게 나눈다
+      var t = find(s, a.id); if (!t || !CATS.some(function (x) { return x.id === a.c; })) return { ok: false };
+      t.c = a.c; t.cBy = 'user'; learnCat(s, t.m, a.c);
+      return { ok: true, learned: catOf(s, t.m, classify(t.m)) === a.c && !/쿠팡|네이버페이|알 수 없는/.test(t.m) ? t.m : '' };
     },
     applySug: function (s) {
       var n = 0;
@@ -630,7 +635,7 @@ var Logic = (function () {
     s.tx.forEach(function (t) { if (t.ym) ms[t.ym] = 1; });
     return {
       budget: s.budget, total: s.tx.length, done: isDone(s, sel, cur), ym: sel, months: Object.keys(ms).sort(), tx: s.tx.filter(function (t) { return t.ym === sel; }), rules: s.rules, last: s.last || null,
-      apps: s.apps, blocked: s.blocked.slice().reverse(), suspects: suspects(s), stmt: s.stmt ? { ym: s.stmt.ym, file: s.stmt.file, ok: s.stmt.ok, problem: s.stmt.problem, diff: diff(s, s.stmt) } : null
+      apps: s.apps, blocked: s.blocked.slice().reverse(), suspects: suspects(s), stmt: s.stmt ? { ym: s.stmt.ym, file: s.stmt.file, ok: s.stmt.ok, problem: s.stmt.problem, done: !!(s.stmtDone && s.stmtDone[s.stmt.ym]), diff: diff(s, s.stmt) } : null
     };
   };
   // 명세서와 맞춘 달인지 (예전에 명세서로 채운 달도)
