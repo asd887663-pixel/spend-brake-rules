@@ -295,9 +295,15 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
     <div class="btns"><button class="primary" id="permBtn">알림 접근 켜기</button><button id="appInfoBtn">앱 정보 열기</button></div>
   </section>
 
+  <section class="card perm" id="recCard" hidden>
+    <div class="card-h"><h2><em>기록</em><span id="recTitle"></span></h2></div>
+    <p class="sub" style="margin:0" id="recText"></p>
+    <div class="btns"><button class="primary" id="recBtn"></button><button id="recNo">새로 시작</button></div>
+  </section>
+
   <section class="card perm" id="fileCard" hidden>
-    <div class="card-h"><h2><em>설정</em>명세서 자동 비교 켜기</h2></div>
-    <p class="sub" style="margin:0">다운로드 폴더에 저장한 현대카드 내역 파일을 앱이 알아서 찾아 비교해요. 이름에 현대카드나 이용내역이 들어간 파일만 읽고, 어디로도 보내지 않아요.</p>
+    <div class="card-h"><h2><em>설정</em>파일 찾기 켜기</h2></div>
+    <p class="sub" style="margin:0">다운로드 폴더에 저장한 현대카드 내역 파일과 예전에 내보낸 기록 파일을 앱이 알아서 찾아요. 이름이 맞는 파일만 읽고, 어디로도 보내지 않아요.</p>
     <div class="btns"><button class="primary" id="fileBtn">파일 접근 켜기</button><button id="fileNo">안 쓸래요</button></div>
   </section>
 
@@ -442,7 +448,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
 
   <div class="foot">
     <span id="footMsg">결제 알림은 자동으로 들어와요. 기록은 이 휴대폰에만 저장돼요.</span>
-    <span class="btns"><button id="pickBtn">명세서 파일 고르기</button><button id="exportBtn">기록 내보내기</button><button id="updBtn">업데이트 확인</button></span>
+    <span class="btns"><button id="pickBtn">명세서 파일 고르기</button><button id="recPick">기록 가져오기</button><button id="exportBtn">기록 내보내기</button><button id="updBtn">업데이트 확인</button></span>
     <span id="verMsg"></span>
   </div>
 </div>
@@ -458,7 +464,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
 const LIVE=typeof window.Android!=='undefined';
 const BR=LIVE?window.Android:(()=>{let mem=null;const get=()=>{try{return localStorage.getItem('sb-demo')}catch(e){return mem}},put=s=>{mem=s;try{localStorage.setItem('sb-demo',s)}catch(e){}};
   return{call(c,a){const r=JSON.parse(Logic.run(c,get(),a));if(r.state)put(JSON.stringify(r.state));return JSON.stringify(r.out)},
-    hasNotifAccess:()=>true,hasFiles:()=>true,nextStmt:()=>'null',stmtResult(){},ready(){},appInfo:()=>JSON.stringify({app:'브라우저',rules:Logic.VERSION}),
+    hasNotifAccess:()=>true,hasFiles:()=>true,findBackup:()=>'null',restoreBackup:()=>'null',nextStmt:()=>'null',stmtResult(){},ready(){},appInfo:()=>JSON.stringify({app:'브라우저',rules:Logic.VERSION}),
     copy(t){try{navigator.clipboard.writeText(t)}catch(e){}},share(){},openNotifAccess(){},openAppInfo(){},openFiles(){},pickStmt(){},exportData:()=>'',checkUpdate(){}}})();
 const call=(c,a)=>JSON.parse(BR.call(c,JSON.stringify(a||{})));
 
@@ -841,6 +847,19 @@ document.getElementById('shareMsg').hidden=!LIVE;
 document.getElementById('shareMsg').addEventListener('click',()=>BR.share(document.getElementById('settleMsg').value));
 function perm(){document.getElementById('permCard').hidden=BR.hasNotifAccess();document.getElementById('fileCard').hidden=BR.hasFiles()||localStorage.getItem('nofiles')==='1';
   const i=JSON.parse(BR.appInfo());document.getElementById('verMsg').textContent=`앱 ${i.app} · 규칙 ${i.rules}`}
+// 기록이 하나도 없을 때(새로 깔았을 때)만 예전 기록 되살리기를 권한다
+let found=null;
+function rec(){
+  const c=document.getElementById('recCard'),show=!state.total&&!!BR.findBackup&&localStorage.getItem('norec')!=='1';c.hidden=!show;if(!show)return;
+  found=JSON.parse(BR.findBackup());
+  const w=found&&found.when?new Date(found.when):null;
+  document.getElementById('recTitle').textContent=found?'예전 기록을 찾았어요':'예전 기록이 있나요?';
+  document.getElementById('recText').textContent=found?`${w?`${w.getFullYear()}년 ${w.getMonth()+1}월 ${w.getDate()}일 ${w.getHours()}시 ${w.getMinutes()}분에 내보낸 `:''}기록 ${found.n}건이 다운로드 폴더에 있어요.`:BR.hasFiles()?'기록 내보내기로 저장한 파일을 고르면 그대로 되살려요.':'아래에서 파일 접근을 켜면 앱이 찾아요. 직접 골라도 돼요.';
+  document.getElementById('recBtn').textContent=found?`${found.n}건 가져오기`:'기록 파일 고르기';
+}
+document.getElementById('recBtn').addEventListener('click',()=>{if(!found){BR.pickStmt();return}const r=JSON.parse(BR.restoreBackup());toast(r.msg);window.reloadState()});
+document.getElementById('recNo').addEventListener('click',()=>{localStorage.setItem('norec','1');rec()});
+document.getElementById('recPick').addEventListener('click',()=>BR.pickStmt());
 document.getElementById('permBtn').addEventListener('click',()=>BR.openNotifAccess());
 document.getElementById('appInfoBtn').addEventListener('click',()=>BR.openAppInfo());
 document.getElementById('fileBtn').addEventListener('click',()=>BR.openFiles());
@@ -849,11 +868,12 @@ document.getElementById('pickBtn').addEventListener('click',()=>BR.pickStmt());
 document.getElementById('updBtn').addEventListener('click',()=>{BR.checkUpdate();toast('새 규칙이 있는지 확인하고 있어요')});
 const goTo=id=>document.getElementById(id).scrollIntoView({behavior:'smooth',block:'start'});
 window.toastMsg=toast;
-window.reloadState=()=>{state=pull();bi.value=fmt(state.budget);perm();navState();render()};
+window.reloadState=()=>{state=pull();bi.value=fmt(state.budget);perm();rec();navState();render()};
 window.gotoSettle=()=>goTo('settleCard');
 window.gotoStmt=()=>{if(state.stmt)goTo('stmtCard')};
 window.checkStmt=()=>scanStmt().then(any=>{if(any){skip.clear();seenLate.clear();again();window.gotoStmt()}});
 perm();
+rec();
 render();
 BR.ready();
 window.checkStmt();

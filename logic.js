@@ -6,7 +6,7 @@
  */
 var Logic = (function () {
   'use strict';
-  var VERSION = 1;
+  var VERSION = 2;
   var P = (typeof PERSONAL !== 'undefined' && PERSONAL) ? PERSONAL : {};
   var NAMES = P.names || { me: '나', mg: '친구', mom: '엄마', imo: '이모' };
   var WHO = { me: NAMES.me, mg: NAMES.mg, mom: NAMES.mom, imo: NAMES.imo, pending: '확인 필요' };
@@ -569,6 +569,22 @@ var Logic = (function () {
       s.stmtDone = s.stmtDone || {}; s.stmtDone[st.ym] = a.ts;
       return { ok: true, n: n, msg: n + '건을 명세서에 맞췄어요' };
     },
+    // 내보낸 기록 되살리기: 이미 있는 것은 두고 없는 것만 더한다
+    restore: function (s, a) {
+      var x = a.data; if (!x || x.app !== '지출 브레이크' || !Array.isArray(x.tx)) return { ok: false, msg: '지출 브레이크 기록 파일이 아니에요' };
+      var has = {}, add = [], empty = !s.tx.length, k;
+      s.tx.forEach(function (t) { has[t.id] = 1; });
+      x.tx.forEach(function (t) {
+        if (!t || typeof t.a !== 'number' || !/^\d{4}-\d{2}$/.test(t.ym) || !/^[\w.\-]+$/.test(t.id) || has[t.id]) return;
+        has[t.id] = 1; add.push(t);
+      });
+      s.tx = add.concat(s.tx);
+      if (empty && x.budget > 0) s.budget = Math.round(x.budget);
+      for (k in x.rules || {}) if (empty || !s.rules[k]) s.rules[k] = x.rules[k];
+      for (k in x.apps || {}) if (!s.apps[k] || !s.apps[k].mode) s.apps[k] = x.apps[k];
+      if (x.stmtDone) { s.stmtDone = s.stmtDone || {}; for (k in x.stmtDone) if (!s.stmtDone[k]) s.stmtDone[k] = x.stmtDone[k]; }
+      return { ok: true, n: add.length, msg: add.length ? '기록 ' + add.length + '건을 가져왔어요' : '이미 모두 들어 있어요' };
+    },
     stmtClose: function (s) { delete s.stmt; return { ok: true }; },
     settle: function (s, a) { var n = settleNote(s, a.ts); return { ok: true, notify: n }; },
     // 명세서 받을 때가 됐는지: 매달 5일부터, 지난달을 아직 비교하지 않았으면 한 번 알림
@@ -585,7 +601,7 @@ var Logic = (function () {
     var cur = ymOf(a.ts), sel = /^\d{4}-\d{2}$/.test(a.ym || '') ? a.ym : cur, ms = {}; ms[cur] = 1;
     s.tx.forEach(function (t) { if (t.ym) ms[t.ym] = 1; });
     return {
-      budget: s.budget, ym: sel, months: Object.keys(ms).sort(), tx: s.tx.filter(function (t) { return t.ym === sel; }), rules: s.rules, last: s.last || null,
+      budget: s.budget, total: s.tx.length, ym: sel, months: Object.keys(ms).sort(), tx: s.tx.filter(function (t) { return t.ym === sel; }), rules: s.rules, last: s.last || null,
       apps: s.apps, blocked: s.blocked.slice().reverse(), suspects: suspects(s), stmt: s.stmt ? { ym: s.stmt.ym, file: s.stmt.file, ok: s.stmt.ok, problem: s.stmt.problem, diff: diff(s, s.stmt) } : null
     };
   };
