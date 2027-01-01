@@ -1,9 +1,9 @@
 {
-  "rules": 3,
+  "rules": 4,
   "minApp": 1,
   "files": {
-    "index.html": "714c0f95e34b2bccd809ae8af49e21d5a8354b3e3a92d64b98764d128b1868a1",
-    "logic.js": "7dccf5e88fc3a5554bb87ca40b089ea085720960bc68ad856247497dee0e85eb",
+    "index.html": "286a96cc10a95f5316ed0524460cee9f4bb9cab6be75fc5fa12cc088cc368c37",
+    "logic.js": "7c52eca71510efb8013332f9d59cebde3364a5bd84af5f9e2d4b33345b6746f3",
     "statement.js": "66ce5d5c3df941a8a29066372b0e7301c020c186d638a9a6fe2cfcafea5b862f"
   }
 }
