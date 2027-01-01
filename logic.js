@@ -6,7 +6,7 @@
  */
 var Logic = (function () {
   'use strict';
-  var VERSION = 5;
+  var VERSION = 6;
   var P = (typeof PERSONAL !== 'undefined' && PERSONAL) ? PERSONAL : {};
   var NAMES = P.names || { me: '나', mg: '친구', mom: '엄마', imo: '이모' };
   var WHO = { me: NAMES.me, mg: NAMES.mg, mom: NAMES.mom, imo: NAMES.imo, pending: '확인 필요' };
@@ -507,13 +507,21 @@ var Logic = (function () {
     },
     manual: function (s, a) {
       var v = Math.round(+a.a) || 0; if (v <= 0) return { ok: false, msg: '금액을 숫자로 넣어 주세요.' };
+      // 날짜를 고르면 그날 결제로 넣는다 (알림을 놓친 지난 결제)
+      var now = dayOf('', a.ts), ts = a.ts, dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(a.date || ''), old = false;
+      if (dm && a.date !== now.ym + '-' + p2(now.d)) {
+        ts = new Date(+dm[1], +dm[2] - 1, +dm[3], 12).getTime(); old = true;
+        if (ts > a.ts) return { ok: false, msg: '아직 오지 않은 날짜예요.' };
+      }
       var card = a.pay === 'shinhan' ? '신한카드' : a.pay === 'hyundai' ? '현대카드' : '', sh = a.pay === 'hyundai';
       var m = tidyShop(a.m) || (card ? card + ' 결제' : '현금 지출'), c = CATS.some(function (x) { return x.id === a.c; }) ? a.c : catOf(s, m, classify(m));
-      var w = decideWho(s, { a: v, m: m, shared: sh, payco: PAYCO.test(m) }, m, a.ts, true), day = dayOf('', a.ts);
-      var t = { id: newId(s, 'u', a.ts), ym: day.ym, d: day.d, m: m, a: v, c: c, src: card ? 'hand' : 'cash', ts: a.ts, shared: sh, who: w.who, why: w.why };
+      var w = decideWho(s, { a: v, m: m, shared: sh, payco: PAYCO.test(m) }, m, ts, !old), day = dayOf('', ts);
+      var t = { id: newId(s, 'u', ts), ym: day.ym, d: day.d, m: m, a: v, c: c, src: card ? 'hand' : 'cash', ts: ts, shared: sh, who: w.who, why: w.why };
       if (card) t.card = card; if (w.sug) t.sug = w.sug;
       s.tx.push(t);
-      return finish(s, t, t.src);
+      var out = finish(s, t, t.src); out.ym = day.ym;
+      if (day.ym !== now.ym) delete out.notify;
+      return out;
     },
     setWho: function (s, a) {
       var t = find(s, a.id); if (!t || !WHO[a.v]) return { ok: false };

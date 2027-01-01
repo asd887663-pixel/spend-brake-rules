@@ -380,6 +380,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
       <form id="cashPane" hidden>
         <div class="fields">
           <label for="cashPay">결제 수단<select id="cashPay"><option value="cash">현금</option><option value="shinhan">신한카드 ({me})</option><option value="hyundai">현대카드 대한항공 ({mg}와 같이 씀)</option></select></label>
+          <label for="cashDate">날짜<input id="cashDate" type="date"></label>
           <label for="cashAmt">금액<input id="cashAmt" inputmode="numeric" placeholder="예: 8,000" autocomplete="off"></label>
           <label for="cashMemo">내용<input id="cashMemo" placeholder="예: 시장 떡볶이" autocomplete="off"></label>
           <label for="cashCat">분야<select id="cashCat"></select></label>
@@ -940,15 +941,20 @@ drawSamples();
 document.getElementById('samples').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;document.getElementById('sms').value=SAMPLES[curSrc][b.dataset.i][1];document.getElementById('sms').focus()});
 document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;curSrc=b.dataset.src;
   document.querySelectorAll('#tabs button').forEach(x=>x.setAttribute('aria-selected',x===b?'true':'false'));
-  const cash=curSrc==='cash';document.getElementById('autoPane').hidden=cash;document.getElementById('cashPane').hidden=!cash;
+  const cash=curSrc==='cash';document.getElementById('autoPane').hidden=cash;document.getElementById('cashPane').hidden=!cash;if(cash)dateNow();
   document.getElementById('parsed').textContent='';if(!cash)drawSamples()});
 document.getElementById('cashCat').innerHTML=`<option value="auto">자동 분류</option>`+CATS.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+// 직접 입력 날짜: 처음에는 오늘, 지난 결제는 날짜를 바꿔서 넣는다
+function dateNow(){const n=new Date(),el=document.getElementById('cashDate');el.value=el.max=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,'0')}-${String(n.getDate()).padStart(2,'0')}`}
+dateNow();
 const said=r=>{const out=document.getElementById('parsed');out.className='parsed'+(r.ok?'':' err');out.textContent=r.msg};
 document.getElementById('parseBtn').addEventListener('click',()=>{const el=document.getElementById('sms'),r=call('ingest',{text:el.value,src:curSrc});if(r.ok)el.value='';again();said(r)});
 document.getElementById('cashPane').addEventListener('submit',e=>{
   e.preventDefault();const g=i=>document.getElementById(i),a=parseInt(g('cashAmt').value.replace(/[^\d]/g,''),10)||0;
-  const r=call('manual',{a,m:g('cashMemo').value,c:g('cashCat').value,pay:g('cashPay').value});again();said(r);
-  if(r.ok){g('cashAmt').value='';g('cashMemo').value='';g('cashCat').value='auto'}
+  const r=call('manual',{a,m:g('cashMemo').value,c:g('cashCat').value,pay:g('cashPay').value,date:g('cashDate').value});
+  if(r.ok&&r.ym&&r.ym!==selYm&&r.ym<=CUR){setYm(r.ym);pickId=null}
+  again();navState();said(r);if(r.ok&&PAST)toast('지난 결제를 넣었어요',r.msg);
+  if(r.ok){g('cashAmt').value='';g('cashMemo').value='';g('cashCat').value='auto';dateNow()}
 });
 document.getElementById('toast').addEventListener('click',e=>e.currentTarget.classList.remove('on'));
 
