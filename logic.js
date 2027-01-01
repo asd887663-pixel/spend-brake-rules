@@ -6,7 +6,7 @@
  */
 var Logic = (function () {
   'use strict';
-  var VERSION = 4;
+  var VERSION = 5;
   var P = (typeof PERSONAL !== 'undefined' && PERSONAL) ? PERSONAL : {};
   var NAMES = P.names || { me: '나', mg: '친구', mom: '엄마', imo: '이모' };
   var WHO = { me: NAMES.me, mg: NAMES.mg, mom: NAMES.mom, imo: NAMES.imo, pending: '확인 필요' };

@@ -699,8 +699,8 @@ function renderTx(){
 
 /* ---------- 금액별 사용비율표 ---------- */
 // 명세서와 맞춘 달은 확정된 결제만, 아직이면 지금까지 들어온 현대카드 기록으로
-// 월말에 쓴 내 결제는 카드사 확정이 늦어도 그 달 내 몫으로 센다 (취소된 쌍은 빼고). 정산 상대 몫은 확정된 것만
-const waiting=()=>!state.done?[]:state.tx.filter(t=>t.shared&&!t.imp&&t.who==='me'&&t.a>0&&t.d>new Date(Y,M+1,0).getDate()-3&&!state.tx.some(o=>o.shared&&o.a===-t.a));
+// 월말 결제는 카드사 확정이 늦어도 그 달 것으로, 기록에 적힌 사람 몫으로 센다 (취소된 쌍은 빼고). 애매한 것은 확인 필요 그대로
+const waiting=()=>!state.done?[]:state.tx.filter(t=>t.shared&&!t.imp&&t.a>0&&t.d>new Date(Y,M+1,0).getDate()-3&&!state.tx.some(o=>o.shared&&o.a===-t.a));
 const cardBase=()=>{const w=waiting();return state.tx.filter(t=>t.shared&&(!state.done||t.imp||w.includes(t)))};
 const sumA=a=>a.reduce((x,t)=>x+t.a,0);
 function shares(list){const by={},all=sumA(list);list.forEach(t=>by[t.c]=(by[t.c]||0)+t.a);
@@ -709,7 +709,7 @@ function renderRatio(){
   const base=cardBase(),wt=waiting(),other=state.tx.filter(t=>!base.includes(t)),odd=base.filter(t=>t.who!=='me'&&t.who!=='mg'),fold=localStorage.getItem('ratioFold')==='1';
   const b=document.getElementById('ratioFold');b.textContent=fold?'펼치기':'접기';b.setAttribute('aria-expanded',String(!fold));
   document.getElementById('ratio').hidden=fold;
-  document.getElementById('ratioSub').textContent=`${M+1}월 현대카드 ${state.done?'확정 명세서 기준':'기록 기준 (명세서 확정 전)'}`+(wt.length?` · 아직 확정 전인 ${WHO.me} 결제 ${wt.length}건 ${fmt(sumA(wt))}원 포함`:'')+(odd.length?` · 전체에는 확인 필요·부탁 ${odd.length}건 ${fmt(sumA(odd))}원 포함`:'')+(other.length?` · 그 밖의 기록 ${other.length}건 ${fmt(sumA(other))}원은 뺐어요`:'');
+  document.getElementById('ratioSub').textContent=`${M+1}월 현대카드 ${state.done?'확정 명세서 기준':'기록 기준 (명세서 확정 전)'}`+(wt.length?` · 아직 확정 전인 결제 ${wt.length}건 ${fmt(sumA(wt))}원 포함`:'')+(odd.length?` · 전체에는 확인 필요·부탁 ${odd.length}건 ${fmt(sumA(odd))}원 포함`:'')+(other.length?` · 그 밖의 기록 ${other.length}건 ${fmt(sumA(other))}원은 뺐어요`:'');
   const tbl=(name,cap,l)=>{const all=sumA(l);return `<div class="rt"><header><b>${esc(name)}</b><span>${cap} · ${fmt(all)}원</span></header><div class="r h"><span>분야</span><span>금액</span><span>비율</span></div>`+
     shares(l).map(s=>`<div class="r"><div><div class="n"><i style="background:var(--r-${s.c.id})"></i>${s.c.name}</div><div class="bar2"><i style="width:${Math.max(0,Math.min(100,s.p))}%;background:var(--r-${s.c.id})"></i></div></div><span>${fmt(s.a)}원</span><span>${s.p.toFixed(1)}%</span></div>`).join('')+
     `<div class="r t"><span>합계</span><span>${fmt(all)}원</span><span>${l.length?'100.0%':'-'}</span></div></div>`};
@@ -719,7 +719,7 @@ function renderRatio(){
 /* ---------- 월말에 보낼 한 장 정리 (그림) ---------- */
 const PAPER={food:'#7A5A3C',cafe:'#6B5648',trans:'#34587A',shop:'#584A78',life:'#35694C',sub:'#465268',fun:'#7A4C52',etc:'#636363'};
 function sheetList(){
-  const l=state.tx.filter(t=>t.who==='mg'&&(!t.shared||!state.done||t.imp)),gone=new Set();
+  const w=waiting(),l=state.tx.filter(t=>t.who==='mg'&&(!t.shared||!state.done||t.imp||w.includes(t))),gone=new Set();
   // 결제했다가 취소한 쌍은 뺀다 (합계는 그대로)
   l.filter(t=>t.a<0).forEach(c=>{const o=l.find(t=>!gone.has(t)&&t.a===-c.a&&Logic.showName(t)===Logic.showName(c));if(o){gone.add(o);gone.add(c)}});
   return l.filter(t=>!gone.has(t)).sort((x,y)=>x.d-y.d||((x.ts||0)-(y.ts||0)));
@@ -756,7 +756,8 @@ async function drawSheet(){
   ln(X+14+242,y+41,X+14+242,y+42+rows*19,'#E4E4E4',1);ln(X,y+h4-32,R,y+h4-32,'#111',1.3);
   txt(`합계  ·  총 ${L.length}건`,X+16,y+h4-16,12,500,'#111');txt(fmt(all)+'원',R-16,y+h4-16,14,600,'#111','right');box(X,y,IW,h4,10,null,'#111',1.3);
   y+=h4+15;
-  txt(`기준: ${state.done?'현대카드 결제 확정 명세서 (가승인·취소 제외)':'앱 기록 (명세서 확정 전)'} · ${selYm} 사용분`,X+2,y,9,400,'#999');txt('지출 브레이크',R-2,y,9,400,'#999','right');
+  const wn=waiting().filter(t=>t.who==='mg').length;
+  txt(`기준: ${state.done?`현대카드 결제 확정 명세서 (${wn?`확정 전 ${wn}건 포함`:'가승인·취소 제외'})`:'앱 기록 (명세서 확정 전)'} · ${selYm} 사용분`,X+2,y,9,400,'#999');txt('지출 브레이크',R-2,y,9,400,'#999','right');
   return{n:L.length,sum:all};
 }
 async function openSheet(){
@@ -820,7 +821,7 @@ function renderStmt(){
     <div class="stat"><small>${WHO.me}</small><b class="num">${fmt(S.me)}원</b></div><div class="stat"><small>${WHO.mg}</small><b class="num">${fmt(S.mg)}원</b></div>${S.pending?`<div class="stat"><small>확인 필요</small><b class="num">${fmt(S.pending)}원</b></div>`:''}${S.etc?`<div class="stat"><small>${WHO.mom}·${WHO.imo}</small><b class="num">${fmt(S.etc)}원</b></div>`:''}</div>`+
    (d.clean?`<div class="okbox">명세서 ${d.n}건이 앱 기록과 모두 같아요.</div>`:'')+
    group('앱이 놓친 결제','체크한 것을 앱에 넣어요',d.miss.map(x=>chk('m'+x.i,`${md(ym,x.d)} ${esc(x.m)}<br><i>${WHO[x.who]||''}${x.why?' · '+esc(x.why.replace(/^저장된 규칙:.*/,'저장된 규칙')):''}</i>`,fmt(x.a)+'원')))+
-   group('앱에만 있는 기록','체크한 것을 지출에서 빼요 (걸러낸 알림에서 되돌릴 수 있어요)',d.extra.map(x=>chk('x'+x.id,`${md(ym,x.d)} ${esc(x.m)}<br><i>${WHO[x.who]||''}${x.late?' · 월말 결제라 아직 확정 전일 수 있어요'+(x.who==='me'?`. 그대로 두면 ${WHO.me} 몫으로 세요`:''):''}</i>`,fmt(x.a)+'원')))+
+   group('앱에만 있는 기록','체크한 것을 지출에서 빼요 (걸러낸 알림에서 되돌릴 수 있어요)',d.extra.map(x=>chk('x'+x.id,`${md(ym,x.d)} ${esc(x.m)}<br><i>${WHO[x.who]||''}${x.late?' · 월말 결제라 아직 확정 전일 수 있어요'+(x.who==='pending'?'. 누가 썼는지 정산에서 골라 주세요':`. 그대로 두면 ${WHO[x.who]} 몫으로 세요`):''}</i>`,fmt(x.a)+'원')))+
    group('금액이 다른 결제','체크한 것을 명세서 금액으로 바꿔요',d.amt.map(x=>chk('a'+x.i,`${md(ym,x.d)} ${esc(x.m)}<br><i>${x.fx?esc(x.fx):'앱 '+fmt(x.a)+'원'} → 명세서</i>`,fmt(x.b)+'원')))+
    group('쓴 사람이 다른 결제','체크한 것을 파일에 적힌 사람으로 바꿔요',d.who.map(x=>chk('w'+x.id,`${md(ym,x.d)} ${esc(x.m)}<br><i>${WHO[x.from]} → ${WHO[x.to]}</i>`,fmt(x.a)+'원')))+
    (d.cat.length?group('분야가 다른 결제','파일에 적힌 분야로 바꾸고, 같은 가게는 다음부터도 그렇게 나눠요',[chk('c',`${d.cat.slice(0,3).map(x=>`${esc(x.m)}: ${catOf(x.from).name} → ${catOf(x.to).name}`).join('<br>')}${d.cat.length>3?`<br><i>그 밖에 ${d.cat.length-3}건</i>`:''}`,d.cat.length+'건')]).replace('<b>1</b>',`<b>${d.cat.length}</b>`):'')+
@@ -838,7 +839,8 @@ function renderGuard(){
     const b=document.getElementById('susClean');b.textContent=`체크한 ${n}건 빼기`;b.disabled=!n}
   const apps=Object.entries(state.apps||{}).map(([p,a])=>({p,l:a.label||p,mode:a.mode&&a.mode!=='ask'?a.mode:(a.def||'ask'),n:a.n||0})),ask=apps.filter(a=>a.mode==='ask');
   document.getElementById('askList').innerHTML=ask.map(a=>`<div class="row"><span><b>${esc(a.l)}</b><br><span class="why">결제 같은 알림 ${a.n}번 · 이 앱 알림을 어떻게 할까요?</span></span><span class="pb">${Object.keys(MODES).map(m=>`<button data-mode="${m}" data-pkg="${esc(a.p)}">${MODES[m]}</button>`).join('')}</span></div>`).join('');
-  const bl=state.blocked||[],show=blkAll?bl:bl.slice(0,5);
+  // 명세서와 맞출 때 뺀 기록은 되돌릴 일이 있으니 맨 위에
+  const cut=b=>b.tx&&b.why==='명세서에 없어서 뺌',bl0=state.blocked||[],bl=[...bl0.filter(cut),...bl0.filter(b=>!cut(b))],show=blkAll?bl:bl.slice(0,5);
   const gt=document.getElementById('guardTag');gt.textContent=ask.length?`새 앱 ${ask.length}개`:`${bl.length}건`;gt.className='tag'+(ask.length?' red':'');
   document.getElementById('blkList').innerHTML=show.map(b=>{const t=new Date(b.ts);return `<div><span class="d">${t.getMonth()+1}/${t.getDate()}</span><span class="m"><b>${esc(b.m||b.label||'알림')}</b><span>${esc([b.label,b.why].filter(Boolean).join(' · '))}</span></span><span class="a">${b.a?fmt(b.a):'-'}</span><button data-add="${b.id}">지출로</button></div>`}).join('')||'<div class="empty">아직 걸러낸 알림이 없어요.</div>';
   const more=document.getElementById('blkMore');more.hidden=bl.length<=5;more.textContent=blkAll?'접기':`전체 보기 (${bl.length}건)`;
