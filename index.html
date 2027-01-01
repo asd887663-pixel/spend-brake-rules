@@ -228,6 +228,30 @@ svg text{font-family:var(--body)}
 #settleMsg{min-height:150px;font-size:12.5px}
 .fields.row2{grid-template-columns:minmax(0,1fr)}
 
+:root{--r-food:#7A5A3C;--r-cafe:#6B5648;--r-trans:#34587A;--r-shop:#584A78;--r-life:#35694C;--r-sub:#465268;--r-fun:#7A4C52;--r-etc:#636363}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--r-food:#B98F68;--r-cafe:#A48B79;--r-trans:#6F9AC4;--r-shop:#9A89C4;--r-life:#67A884;--r-sub:#8797B4;--r-fun:#BD858C;--r-etc:#9A9A9A}}
+.ratio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+@media (max-width:920px){.ratio{grid-template-columns:minmax(0,1fr)}}
+.rt{border:1px solid var(--line);border-radius:14px;background:var(--sand-3);padding:14px 14px 10px}
+.rt header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-bottom:2px solid var(--ink);padding-bottom:8px}
+.rt header b{font:800 15px var(--display)}
+.rt header span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.rt .r{display:grid;grid-template-columns:minmax(0,1fr) auto 54px;gap:8px;align-items:center;padding:8px 2px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;text-align:right}
+.rt .r>:first-child{text-align:left}
+.rt .r.h{font-size:12px;color:var(--muted);font-weight:600;padding:7px 2px}
+.rt .r.t{border-top:2px solid var(--ink);border-bottom:0;font-weight:700;margin-top:-1px}
+.rt .n{font-weight:600;display:flex;align-items:center;gap:7px}
+.rt .n i{width:10px;height:10px;border-radius:3px;flex:none}
+.rt .bar2{height:5px;border-radius:3px;background:var(--sand-2);margin-top:5px;max-width:130px;overflow:hidden}
+.rt .bar2 i{display:block;height:100%;min-width:2px;border-radius:3px}
+.sheet{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.72);display:flex;flex-direction:column;padding:12px;gap:10px}
+.sheet .pg{flex:1;min-height:0;overflow:auto;border-radius:14px;background:#fff;width:100%;max-width:640px;margin:0 auto}
+.sheet canvas{display:block;width:100%;height:auto}
+.sheet .btns{justify-content:center}
+.sheet .btns button{padding:12px 18px;font-size:14px;background:#fff;color:#111}
+.sheet .btns button.primary{background:#E8C334;color:#111}
+.sheet p{margin:0;text-align:center;color:#eee;font-size:12px}
+
 [hidden]{display:none!important}
 .fxlist{display:flex;flex-direction:column;gap:8px}
 .fxrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,120px) auto;gap:8px;align-items:center}
@@ -314,7 +338,7 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
 
   <section class="card perm" id="susCard" hidden>
     <div class="card-h"><h2><em>정리</em>잘못 들어간 것 같은 기록</h2><span class="tag red" id="susTag"></span></div>
-    <p class="sub" style="margin:0">예전에 커피앱·배달앱 알림이 카드 결제와 따로 한 번 더 들어간 기록이에요. 맞는지 보고 빼 주세요.</p>
+    <p class="sub" style="margin:0">예전에 커피앱·배달앱 알림이 카드 결제와 따로 한 번 더 들어간 기록이에요. 맞는지 보고 빼 주세요. 체크가 풀린 것은 진짜 결제일 수도 있어요.</p>
     <div id="susList" style="gap:0"></div>
     <div class="btns"><button class="primary" id="susClean">빼기</button><button id="susKeep">모두 그대로 두기</button></div>
   </section>
@@ -385,11 +409,19 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
         <div class="mglist" id="mglist"></div>
         <div style="display:flex;flex-direction:column;gap:8px">
           <textarea id="settleMsg" readonly aria-label="{mg}에게 보낼 정산 메시지"></textarea>
+          <button class="primary" id="sheetBtn">한 장 정리 만들기</button>
           <button class="primary" id="shareMsg" hidden>카카오톡으로 바로 보내기</button>
           <button class="primary" id="copyMsg">정산 메시지 복사</button>
           <div class="parsed" id="copyOut" aria-live="polite"></div>
         </div>
       </div>
+    </section>
+
+    <!-- 사용비율표 -->
+    <section class="card span3" id="ratioCard">
+      <div class="card-h"><h2 style="word-break:keep-all">금액별 사용비율표 <span style="font-size:13px;display:inline-block">(전체 · {me} · {mg})</span></h2><button id="ratioFold" aria-expanded="true" style="white-space:nowrap;flex:none">접기</button></div>
+      <div class="sub" id="ratioSub"></div>
+      <div class="ratio" id="ratio"></div>
     </section>
 
     <!-- 최근 -->
@@ -453,6 +485,11 @@ details summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
   </div>
 </div>
 
+<div class="sheet" id="sheet" role="dialog" aria-label="{mg}에게 보낼 한 장 정리" hidden>
+  <div class="pg"><canvas id="sheetCv"></canvas></div>
+  <p id="sheetNote"></p>
+  <div class="btns"><button class="primary" id="sheetSend">카카오톡으로 보내기</button><button id="sheetClose">닫기</button></div>
+</div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="/personal.js"></script>
@@ -593,7 +630,7 @@ function render(){
   document.getElementById('waffle').innerHTML=`<div class="waffle" role="img" aria-label="예산 ${sc}% 사용">${cells}</div>
    <div><div class="big num">${Math.round(f*100)}%</div><b>예산 사용</b><small>오늘 기준 적정선 ${pc}%<br>${diff>=0?`적정선보다 ${diff}칸 여유`:`적정선보다 ${-diff}칸 초과`}</small></div>`;
 
-  renderWaterfall(T);renderPareto(T);renderTx();renderNotif();renderSettle();
+  renderWaterfall(T);renderPareto(T);renderTx();renderNotif();renderSettle();renderRatio();
 }
 
 function renderQuote(){
@@ -660,6 +697,73 @@ function renderTx(){
    ||`<div class="empty">${PAST?(M+1)+'월에는 기록된 결제가 없어요.':'아직 이번 달 결제가 없어요. 결제 알림이 오면 여기에 바로 쌓여요.'}</div>`;
 }
 
+/* ---------- 금액별 사용비율표 ---------- */
+// 명세서와 맞춘 달은 확정된 결제만, 아직이면 지금까지 들어온 현대카드 기록으로
+const cardBase=()=>state.tx.filter(t=>t.shared&&(!state.done||t.imp));
+const sumA=a=>a.reduce((x,t)=>x+t.a,0);
+function shares(list){const by={},all=sumA(list);list.forEach(t=>by[t.c]=(by[t.c]||0)+t.a);
+  return CATS.filter(c=>by[c.id]).map(c=>({c,a:by[c.id],p:all>0?by[c.id]/all*100:0})).sort((x,y)=>y.a-x.a)}
+function renderRatio(){
+  const base=cardBase(),other=state.tx.filter(t=>!base.includes(t)),odd=base.filter(t=>t.who!=='me'&&t.who!=='mg'),fold=localStorage.getItem('ratioFold')==='1';
+  const b=document.getElementById('ratioFold');b.textContent=fold?'펼치기':'접기';b.setAttribute('aria-expanded',String(!fold));
+  document.getElementById('ratio').hidden=fold;
+  document.getElementById('ratioSub').textContent=`${M+1}월 현대카드 ${state.done?'확정 명세서 기준':'기록 기준 (명세서 확정 전)'}`+(odd.length?` · 전체에는 확인 필요·부탁 ${odd.length}건 ${fmt(sumA(odd))}원 포함`:'')+(other.length?` · 그 밖의 기록 ${other.length}건 ${fmt(sumA(other))}원은 뺐어요`:'');
+  const tbl=(name,cap,l)=>{const all=sumA(l);return `<div class="rt"><header><b>${esc(name)}</b><span>${cap} · ${fmt(all)}원</span></header><div class="r h"><span>분야</span><span>금액</span><span>비율</span></div>`+
+    shares(l).map(s=>`<div class="r"><div><div class="n"><i style="background:var(--r-${s.c.id})"></i>${s.c.name}</div><div class="bar2"><i style="width:${Math.max(0,Math.min(100,s.p))}%;background:var(--r-${s.c.id})"></i></div></div><span>${fmt(s.a)}원</span><span>${s.p.toFixed(1)}%</span></div>`).join('')+
+    `<div class="r t"><span>합계</span><span>${fmt(all)}원</span><span>${l.length?'100.0%':'-'}</span></div></div>`};
+  document.getElementById('ratio').innerHTML=tbl('전체 금액',base.length+'건',base)+tbl(WHO.me,'본인 몫',base.filter(t=>t.who==='me'))+tbl(WHO.mg,'정산 몫',base.filter(t=>t.who==='mg'));
+}
+
+/* ---------- 월말에 보낼 한 장 정리 (그림) ---------- */
+const PAPER={food:'#7A5A3C',cafe:'#6B5648',trans:'#34587A',shop:'#584A78',life:'#35694C',sub:'#465268',fun:'#7A4C52',etc:'#636363'};
+function sheetList(){
+  const l=state.tx.filter(t=>t.who==='mg'&&(!t.shared||!state.done||t.imp)),gone=new Set();
+  // 결제했다가 취소한 쌍은 뺀다 (합계는 그대로)
+  l.filter(t=>t.a<0).forEach(c=>{const o=l.find(t=>!gone.has(t)&&t.a===-c.a&&Logic.showName(t)===Logic.showName(c));if(o){gone.add(o);gone.add(c)}});
+  return l.filter(t=>!gone.has(t)).sort((x,y)=>x.d-y.d||((x.ts||0)-(y.ts||0)));
+}
+async function drawSheet(){
+  const L=sheetList(),all=sumA(L),cats=shares(L),by={};
+  L.forEach(t=>{const k=Logic.showName(t),o=by[k]||(by[k]={k,n:0,a:0});o.n++;o.a+=t.a});
+  const top=Object.values(by).sort((a,b)=>b.a-a.a).slice(0,5),rows=Math.ceil(L.length/2);
+  const nm=WHO.mg,code=nm.charCodeAt(nm.length-1)-0xAC00,call_=nm+(code>=0&&code%28?'아':'야'),pm=(M+1)%12+1,py=M===11?Y+1:Y,z=n=>String(n).padStart(2,'0');
+  const W=540,K=3,X=14,IW=W-28,h1=118,h2=46+cats.length*25,h3=42+top.length*22,h4=54+rows*19+34,H=14+h1+12+h2+12+h3+12+h4+30;
+  const words=[call_,...L.map(t=>Logic.showName(t)),...CATS.map(c=>c.name),Logic.CARDNO,'월 카드값사용분정산이총건이용기간결제일분야별비중원금기준어디에많이썼는지동일가게합산상세내역날짜금액계현대확정명세서가승인취소제외앱기록전지출브레이크회 0123456789,.%·~()'].join('');
+  const F='"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif';
+  try{await Promise.race([Promise.all([400,500,600].map(w=>document.fonts.load(`${w} 12px "IBM Plex Sans KR"`,words))),new Promise(r=>setTimeout(r,4000))])}catch(e){}
+  const cv=document.getElementById('sheetCv');cv.width=W*K;cv.height=H*K;const g=cv.getContext('2d');g.scale(K,K);
+  const box=(x,y,w,h,r,fill_,line,lw)=>{g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath();if(fill_){g.fillStyle=fill_;g.fill()}if(line){g.strokeStyle=line;g.lineWidth=lw||1;g.stroke()}};
+  const txt=(s,x,y,size,w,c,al,max)=>{g.font=`${w} ${size}px ${F}`;g.fillStyle=c;g.textAlign=al||'left';g.textBaseline='middle';s=String(s);if(max&&g.measureText(s).width>max){while(s.length>1&&g.measureText(s+'…').width>max)s=s.slice(0,-1);s+='…'}g.fillText(s,x,y)};
+  const ln=(x1,y1,x2,y2,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()};
+  const R=X+IW;let y=14;
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  box(X,y,IW,h1,10,'#111');
+  txt(`${call_}, ${pm}월 카드값(${M+1}월 사용분) 정산이야`,X+18,y+23,12.5,500,'#EDEDED','left',340);txt(Logic.CARDNO,R-18,y+23,10,400,'#ABABAB','right');
+  ln(X+18,y+41,R-18,y+41,'#333',1);txt(fmt(all)+'원',X+17,y+71,32,500,'#fff');
+  txt(`총 ${L.length}건  ·  이용기간 ${Y}.${z(M+1)}.01 ~ ${z(M+1)}.${z(DAY)}`+(Logic.PAYDAY?`  ·  결제일 ${py}.${z(pm)}.${z(Logic.PAYDAY)}`:''),X+18,y+101,10.5,400,'#D0D0D0');
+  y+=h1+12;
+  box(X,y,IW,h2,10,'#FAFAFA','#E4E4E4');txt('분야별 사용 비중',X+16,y+21,13,600,'#111');txt('결제원금 기준 · 100.0%',R-16,y+21,10,400,'#777','right');
+  cats.forEach((s,i)=>{const q=y+46+i*25,c=PAPER[s.c.id];box(X+16,q-4,8,8,2,c);txt(s.c.name,X+29,q,11,500,'#111');box(X+88,q-4,262,8,4,'#E2E2E2');const bw=Math.max(5,262*Math.max(0,Math.min(100,s.p))/100);box(X+88,q-4,bw,8,Math.min(4,bw/2),c);txt(fmt(s.a)+'원',R-68,q,11,500,'#111','right');txt(s.p.toFixed(1)+'%',R-16,q,10.5,400,'#666','right')});
+  y+=h2+12;
+  box(X,y,IW,h3,10,'#FAFAFA','#E4E4E4');txt(`어디에 많이 썼는지 (TOP ${top.length})`,X+16,y+21,13,600,'#111');txt('동일 가게 합산 기준',R-16,y+21,10,400,'#777','right');
+  top.forEach((o,i)=>{const q=y+45+i*22;box(X+16,q-8,16,16,4,'#111');txt(i+1,X+24,q+.5,9.5,500,'#fff','center');txt(o.k+(o.n>1?` (${o.n}회)`:''),X+40,q,11,500,'#111','left',280);txt(fmt(o.a)+'원',R-68,q,11,500,'#111','right');txt((all>0?o.a/all*100:0).toFixed(1)+'%',R-16,q,10.5,400,'#666','right')});
+  y+=h3+12;
+  box(X,y,IW,h4,10,'#fff');g.save();g.clip();g.fillStyle='#F2F2F2';g.fillRect(X,y+h4-32,IW,32);g.restore();
+  txt(`상세 이용 내역 (${L.length}건)`,X+16,y+20,13,600,'#111');txt('날짜 · 가게 · 금액(원)',R-16,y+20,10,400,'#777','right');ln(X+16,y+36,R-16,y+36,'#111',1.3);
+  L.forEach((t,i)=>{const col=i<rows?0:1,r=i%rows,x=X+14+col*246,q=y+50+r*19;if(r%2){g.fillStyle='#F6F6F6';g.fillRect(x,q-9.5,238,19)}txt(`${M+1}/${t.d}`,x+4,q,9.5,400,'#888');txt(Logic.showName(t),x+36,q,10.5,400,'#111','left',140);txt(fmt(t.a),x+234,q,10.5,500,'#111','right')});
+  ln(X+14+242,y+41,X+14+242,y+42+rows*19,'#E4E4E4',1);ln(X,y+h4-32,R,y+h4-32,'#111',1.3);
+  txt(`합계  ·  총 ${L.length}건`,X+16,y+h4-16,12,500,'#111');txt(fmt(all)+'원',R-16,y+h4-16,14,600,'#111','right');box(X,y,IW,h4,10,null,'#111',1.3);
+  y+=h4+15;
+  txt(`기준: ${state.done?'현대카드 결제 확정 명세서 (가승인·취소 제외)':'앱 기록 (명세서 확정 전)'} · ${selYm} 사용분`,X+2,y,9,400,'#999');txt('지출 브레이크',R-2,y,9,400,'#999','right');
+  return{n:L.length,sum:all};
+}
+async function openSheet(){
+  if(!sheetList().length){document.getElementById('copyOut').textContent=`${M+1}월에는 ${WHO.mg} 몫으로 정리된 결제가 없어요.`;return}
+  const r=await drawSheet(),full=sumA(state.tx.filter(t=>t.who==='mg')),pn=state.tx.filter(t=>t.who==='pending').length,can=!!BR.shareFile;
+  document.getElementById('sheetNote').textContent=[pn?`아직 누가 썼는지 안 고른 결제가 ${pn}건 있어요`:'',full!==r.sum?`명세서에 아직 없는 ${fmt(full-r.sum)}원은 뺐어요`:'',state.done?'':'명세서와 맞추기 전 금액이에요',can?'':'화면을 캡처해서 보내 주세요'].filter(Boolean).join(' · ');
+  document.getElementById('sheetSend').hidden=!can;document.getElementById('sheet').hidden=false;document.querySelector('#sheet .pg').scrollTop=0;
+}
+
 function renderSettle(){
   const sum=a=>a.reduce((x,t)=>x+t.a,0),byD=a=>[...a].sort((x,y)=>x.d-y.d||((x.ts||0)-(y.ts||0)));
   const sh=state.tx.filter(t=>t.shared),pd=sh.filter(t=>t.who==='pending');
@@ -693,6 +797,7 @@ function renderSettle(){
     :[`${P}, ${M+1}월에 부탁하신 것 정리했어요`,`총 ${list.length}건 ${fmt(total)}원`];
   const tail=stab==='mg'&&pd.length?`※ 아직 확인 안 된 ${pd.length}건은 정리되면 따로 알려줄게`:'';
   document.getElementById('settleMsg').value=[...head,'',...lines,'',tail].filter((l,i,a)=>!(l===''&&a[i-1]==='')).join('\n').trim();
+  document.getElementById('sheetBtn').hidden=stab!=='mg';
   document.getElementById('settleMsg').setAttribute('aria-label',`${P}에게 보낼 정산 메시지`);
 }
 
@@ -705,8 +810,8 @@ function renderStmt(){
   const d=s.diff,ym=s.ym,n=+ym.slice(5);
   d.extra.forEach(x=>{const k='x'+x.id;if(x.late&&!seenLate.has(k)){seenLate.add(k);skip.add(k)}});
   document.getElementById('stmtTitle').textContent=`${n}월 명세서와 비교`;
-  const keys=[...d.miss.map(x=>'m'+x.i),...d.extra.map(x=>'x'+x.id),...d.amt.map(x=>'a'+x.i),...d.who.map(x=>'w'+x.id)],cnt=keys.filter(k=>!skip.has(k)).length;
-  const tag=document.getElementById('stmtTag');tag.textContent=!s.ok?'확인 필요':d.clean?'모두 맞음':`다른 것 ${keys.length}건`;tag.className='tag'+(s.ok&&d.clean?'':' red');
+  const keys=[...(d.cat.length?['c']:[]),...d.miss.map(x=>'m'+x.i),...d.extra.map(x=>'x'+x.id),...d.amt.map(x=>'a'+x.i),...d.who.map(x=>'w'+x.id)],cnt=keys.filter(k=>k!=='c'&&!skip.has(k)).length+(skip.has('c')?0:d.cat.length);
+  const tag=document.getElementById('stmtTag');tag.textContent=!s.ok?'확인 필요':d.clean?'모두 맞음':`다른 것 ${keys.length-(d.cat.length?1:0)+d.cat.length}건`;tag.className='tag'+(s.ok&&d.clean?'':' red');
   const S=d.sum;
   document.getElementById('stmtBody').innerHTML=(s.ok?'':`<div class="warnbox">${esc(s.problem)}<br>숫자가 맞지 않는 파일이라 기록을 바꾸지 않아요.</div>`)+
    `<div class="stats s4"><div class="stat"><small>명세서</small><b class="num">${fmt(S.stmt)}원</b></div><div class="stat"><small>앱과 같은 결제</small><b class="num">${d.same} / ${d.n}건</b></div>
@@ -716,6 +821,7 @@ function renderStmt(){
    group('앱에만 있는 기록','체크한 것을 지출에서 빼요 (걸러낸 알림에서 되돌릴 수 있어요)',d.extra.map(x=>chk('x'+x.id,`${md(ym,x.d)} ${esc(x.m)}<br><i>${WHO[x.who]||''}${x.late?' · 월말 결제라 아직 확정 전일 수 있어요':''}</i>`,fmt(x.a)+'원')))+
    group('금액이 다른 결제','체크한 것을 명세서 금액으로 바꿔요',d.amt.map(x=>chk('a'+x.i,`${md(ym,x.d)} ${esc(x.m)}<br><i>${x.fx?esc(x.fx):'앱 '+fmt(x.a)+'원'} → 명세서</i>`,fmt(x.b)+'원')))+
    group('쓴 사람이 다른 결제','체크한 것을 파일에 적힌 사람으로 바꿔요',d.who.map(x=>chk('w'+x.id,`${md(ym,x.d)} ${esc(x.m)}<br><i>${WHO[x.from]} → ${WHO[x.to]}</i>`,fmt(x.a)+'원')))+
+   (d.cat.length?group('분야가 다른 결제','파일에 적힌 분야로 바꾸고, 같은 가게는 다음부터도 그렇게 나눠요',[chk('c',`${d.cat.slice(0,3).map(x=>`${esc(x.m)}: ${catOf(x.from).name} → ${catOf(x.to).name}`).join('<br>')}${d.cat.length>3?`<br><i>그 밖에 ${d.cat.length-3}건</i>`:''}`,d.cat.length+'건')]).replace('<b>1</b>',`<b>${d.cat.length}</b>`):'')+
    `<div class="btns">${s.ok&&!d.clean?`<button class="primary" id="stmtApply"${cnt?'':' disabled'}>체크한 ${cnt}건 맞추기</button>`:''}<button id="stmtClose">${d.clean||!s.ok?'닫기':'나중에'}</button></div>`;
 }
 
@@ -723,6 +829,7 @@ function renderStmt(){
 const MODES={pay:'결제로 셈',signal:'짝만 맞춤',ignore:'무시'};
 function renderGuard(){
   const sus=state.suspects||[],sc=document.getElementById('susCard');sc.hidden=!sus.length;
+  sus.forEach(x=>{const k='s'+x.id;if(x.ask&&!seenLate.has(k)){seenLate.add(k);skip.add(k)}});
   if(sus.length){document.getElementById('susTag').textContent=`${sus.length}건`;
     const n=sus.filter(x=>!skip.has('s'+x.id)).length;
     document.getElementById('susList').innerHTML=sus.map(x=>chk('s'+x.id,`${md(x.ym,x.d)} ${esc(x.m.slice(0,40))}<br><i>${esc(x.why)}</i>`,fmt(x.a)+'원')).join('');
@@ -760,7 +867,11 @@ document.addEventListener('click',e=>{
   if(on('#blkMore')){blkAll=!blkAll;renderGuard();return}
   if(on('#susClean')){const ids=state.suspects.map(s=>s.id).filter(i=>!skip.has('s'+i)),r=call('clean',{ids});again();toast(`${r.n}건을 지출에서 뺐어요`,"'걸러낸 알림'에서 되돌릴 수 있어요");return}
   if(on('#susKeep')){call('keepAll',{ids:state.suspects.map(s=>s.id)});again();return}
-  if(on('#stmtApply')){const r=call('stmtApply',{skip:[...skip]});again();toast(r.msg);return}
+  if(on('#stmtApply')){const ym=state.stmt.ym,r=call('stmtApply',{skip:[...skip]});if(r.ok&&ym!==selYm&&ym<=CUR){setYm(ym);pickId=null}again();navState();toast(r.msg,r.ok?`${+ym.slice(5)}월 화면이에요. 정산에서 한 장 정리를 만들 수 있어요`:'');return}
+  if(on('#ratioFold')){localStorage.setItem('ratioFold',localStorage.getItem('ratioFold')==='1'?'0':'1');renderRatio();return}
+  if(on('#sheetBtn')){openSheet();return}
+  if(on('#sheetClose')){document.getElementById('sheet').hidden=true;return}
+  if(on('#sheetSend')){const png=document.getElementById('sheetCv').toDataURL('image/png').split(',')[1];toast(BR.shareFile(`${WHO.mg}_정산_${selYm}.png`,'image/png',png));return}
   if(on('#stmtClose')){call('stmtClose');skip.clear();seenLate.clear();again();return}
   if((x=on('[data-tab]'))){stab=x.dataset.tab;renderSettle();return}
   if(on('#pendMore')){pendAll=true;renderSettle();return}

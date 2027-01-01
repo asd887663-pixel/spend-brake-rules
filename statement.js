@@ -186,7 +186,7 @@ var Statement = (function () {
   }
 
   /* ---------- 표에서 결제 줄 찾기 ---------- */
-  var H = { date: /^(이용|승인|거래|결제|매출)?\s*(일자|날짜|일시|이용일|승인일|거래일|일)$|이용일|승인일/, shop: /가맹점|가게|이용처|사용처|내용|적요|상호/, amt: /금액|원금/, who: /^(누구|쓴\s*사람|사용자)$/, card: /^(이용)?\s*카드(명|종류)?$/, st: /취소|상태|구분|승인/ };
+  var H = { date: /^(이용|승인|거래|결제|매출)?\s*(일자|날짜|일시|이용일|승인일|거래일|일)$|이용일|승인일/, shop: /가맹점|가게|이용처|사용처|내용|적요|상호/, amt: /금액|원금/, who: /^(누구|쓴\s*사람|사용자)$/, cat: /^(분야|분류|카테고리)$/, card: /^(이용)?\s*카드(명|종류)?$/, st: /취소|상태|구분|승인/ };
   function dateOf(t, serial) {
     var m;
     if ((m = t.match(/(?:^|\D)((?:20)?\d{2})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/)) && +m[2] >= 1 && +m[2] <= 12 && +m[3] >= 1 && +m[3] <= 31) return { y: +m[1] < 100 ? 2000 + +m[1] : +m[1], m: +m[2], d: +m[3], s: m[0] };
@@ -196,19 +196,20 @@ var Statement = (function () {
   }
   function money(t) { var m = String(t).replace(/\s/g, '').match(/^[(]?([\-\u2010-\u2015\u2212△]?)(?:₩|KRW)?([\-\u2010-\u2015\u2212]?)([\d,]+)(?:\.0+)?원?[)]?$/); if (!m) return null; var n = parseInt(m[3].replace(/,/g, ''), 10); return isNaN(n) ? null : (m[1] || m[2]) ? -n : n; }
 
+  var CAT = {}; Logic.CATS.forEach(function (c) { CAT[c.name] = CAT[c.short] = c.id; });
   function extract(lines, whoId) {
     var hdr = null, any = lines.some(function (l) { return isHdr(l); }), rows = [], rest = [], prev = null;
     function isHdr(l) { return l.length >= 3 && l.some(function (c) { return H.date.test(c.t); }) && l.some(function (c) { return H.shop.test(c.t); }) && l.some(function (c) { return H.amt.test(c.t); }); }
     function col(c) { var b = null; hdr.forEach(function (h) { if (h.x <= c.x + 4 && (!b || h.x > b.x)) b = h; }); return b; }
     lines.forEach(function (l) {
-      if (isHdr(l)) { var seen = {}; hdr = l.map(function (c) { var k = ['date', 'shop', 'amt', 'who', 'card', 'st'].filter(function (n) { return H[n].test(c.t); })[0] || ''; if (k !== 'amt' && k !== 'st' && seen[k]) k = ''; seen[k] = 1; return { x: c.x, k: k }; }); return; }
+      if (isHdr(l)) { var seen = {}; hdr = l.map(function (c) { var k = ['date', 'shop', 'amt', 'who', 'cat', 'card', 'st'].filter(function (n) { return H[n].test(c.t); })[0] || ''; if (k !== 'amt' && k !== 'st' && seen[k]) k = ''; seen[k] = 1; return { x: c.x, k: k }; }); return; }
       var r = null, d, a;
       if (hdr) {
         r = { m: '', am: [], who: '', card: '', cancel: false };
         l.forEach(function (c) {
           var h = col(c), k = h && h.k;
           if (k === 'date') d = dateOf(c.t, true) || d; else if (k === 'shop') r.m += (r.m ? ' ' : '') + c.t;
-          else if (k === 'amt') { a = money(c.t); if (a !== null) r.am.push(a); } else if (k === 'who') r.who = whoId[c.t] || ''; else if (k === 'card') r.card = c.t;
+          else if (k === 'amt') { a = money(c.t); if (a !== null) r.am.push(a); } else if (k === 'who') r.who = whoId[c.t] || ''; else if (k === 'cat') r.c = CAT[c.t.replace(/\s/g, '')] || ''; else if (k === 'card') r.card = c.t;
           if (k !== 'shop' && /취소/.test(c.t) && !/취소\s*(안|없|아님|X|x|-)/.test(c.t)) r.cancel = true;
         });
         if (!d || !r.m || !r.am.length) r = null;
@@ -256,7 +257,7 @@ var Statement = (function () {
     best.l.forEach(function (v) { var r = v.r; r.y = r.y || +y0 || (r.mo > now.getMonth() + 2 ? now.getFullYear() - 1 : now.getFullYear()); v.ym = r.y + '-' + (r.mo < 10 ? '0' : '') + r.mo; by[v.ym] = (by[v.ym] || 0) + 1; });
     ym = Object.keys(by).sort(function (a, b) { return by[b] - by[a]; })[0];
     var cards = {}; best.l.forEach(function (v) { if (v.r.card) cards[v.r.card] = 1; }); var mixed = Object.keys(cards).length > 1;
-    best.l.forEach(function (v) { if (v.ym !== ym || (mixed && !/대한항공/.test(v.r.card))) { other++; return; } var o = { d: v.r.d, m: v.r.m.slice(0, 80), a: v.a }; if (v.r.who) o.who = v.r.who; out.push(o); });
+    best.l.forEach(function (v) { if (v.ym !== ym || (mixed && !/대한항공/.test(v.r.card))) { other++; return; } var o = { d: v.r.d, m: v.r.m.slice(0, 80), a: v.a }; if (v.r.who) o.who = v.r.who; if (v.r.c) o.c = v.r.c; out.push(o); });
     var st = { file: name, ym: ym, rows: out, n: best.l.length, sum: best.s, total: best.ok ? best.s : (T.tot.length ? Math.max.apply(null, T.tot) : 0), ok: best.ok, other: other, problem: '' };
     var F = Logic.fmt;
     if (!/현대\s*카드|hyundai/i.test(all)) { st.ok = false; st.problem = '현대카드 내역인지 알 수 없어요'; }

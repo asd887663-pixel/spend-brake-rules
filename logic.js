@@ -6,11 +6,12 @@
  */
 var Logic = (function () {
   'use strict';
-  var VERSION = 2;
+  var VERSION = 3;
   var P = (typeof PERSONAL !== 'undefined' && PERSONAL) ? PERSONAL : {};
   var NAMES = P.names || { me: '나', mg: '친구', mom: '엄마', imo: '이모' };
   var WHO = { me: NAMES.me, mg: NAMES.mg, mom: NAMES.mom, imo: NAMES.imo, pending: '확인 필요' };
   var CARD = P.card || '같이 쓰는 카드';
+  var CARDNO = P.cardNo || CARD, PAYDAY = +P.payDay || 0;
   var BASE = 1500000;
   var WINDOW = 180000;        // 같은 결제로 볼 시간: 3분
   var SEEN_WINDOW = 600000;   // 같은 알림 반복 무시: 10분
@@ -106,6 +107,15 @@ var Logic = (function () {
     var u = String(m).toUpperCase();
     for (var i = 0; i < KWLIST.length; i++) if (u.indexOf(KWLIST[i][0]) >= 0) return KWLIST[i][1];
     return 'etc';
+  }
+  // 명세서 파일에서 배운 분야가 있으면 그것을 쓴다
+  function catOf(s, m, c) { return (s.cats && s.cats[norm(m)]) || c; }
+  function learnCat(s, m, c) { if (/쿠팡|네이버페이|알 수 없는/.test(m) || catOf(s, m, classify(m)) === c) return; s.cats = s.cats || {}; s.cats[norm(m)] = c; }
+  /** 보낼 정리에 쓰는 가게 이름: 회사 표시를 떼고 지점 이름을 띄운다 */
+  function showName(t) {
+    if (t.gift || (t.who === 'mg' && isGift(t.m, t.a, t.m))) return '쿠팡 기프트카드';
+    var m = String(t.m).replace(/\((주|유|재|사)\)|㈜|주식회사|유한회사/g, '').replace(/다이소아성산업|아성다이소/, '다이소').replace(/^신세계프라퍼티/, '').trim();
+    return m.replace(/^(GS25|CU|세븐일레븐|이마트24|이마트|롯데마트|홈플러스|파리바게뜨|뚜레쥬르|배스킨라빈스|스타벅스|컴포즈커피|이디야커피|투썸플레이스|빽다방|맥도날드|버거킹|써브웨이|올리브영|지에스더프레시)(?=[가-힣A-Z0-9]{2,}점$)/, '$1 ') || t.m;
   }
   function chainKey(m) { for (var i = 0; i < CHAINS.length; i++) if (m.indexOf(CHAINS[i]) >= 0) return CHAINS[i]; return m; }
   function cardOf(raw, pkg, label) {
@@ -345,7 +355,7 @@ var Logic = (function () {
       return { ok: true, added: false, msg: '같은 결제가 이미 ' + SRCN[dup.src] + '로 들어와서 한 번만 셌어요' };
     }
     var w = decideWho(s, p, raw, ts, true);
-    var t = { id: newId(s, 'u', ts), ym: day.ym, d: day.d, m: p.m, a: p.a, c: p.c, src: src, ts: ts, shared: p.shared, who: w.who, why: w.why };
+    var t = { id: newId(s, 'u', ts), ym: day.ym, d: day.d, m: p.m, a: p.a, c: catOf(s, p.m, p.c), src: src, ts: ts, shared: p.shared, who: w.who, why: w.why };
     if (p.card) t.card = p.card;
     if (pkg) { t.pkg = pkg; t.app = label || ''; }
     if (p.at) t.at = p.at;
@@ -412,7 +422,13 @@ var Logic = (function () {
         if (auto(o) ? Math.abs((o.ts || 0) - (t.ts || 0)) >= WINDOW : !(o.src === 'card' && o.ym === t.ym && Math.abs(o.d - t.d) <= 1 && !/가맹점명/.test(t.m))) continue;
         used[o.id] = 1; why = '현대카드 결제와 겹침: ' + o.m; break;
       }
-      if (why) out.push({ id: t.id, ym: t.ym, d: t.d, m: t.m, a: t.a, why: why });
+      // 명세서와 맞춘 달에, 카드 이름 없이 남은 예전 앱 알림. 가게 이름이 있으면 진짜일 수 있어 체크를 풀어 둔다(ask)
+      var ask = false;
+      if (!why && t.src === 'app' && !t.card && !t.pkg && s.stmtDone && s.stmtDone[t.ym]) {
+        ask = !/알 수 없는|…$/.test(t.m);
+        why = ask ? '현대카드 내역에 없어요. 다른 방법으로 낸 게 아니면 빼 주세요' : '현대카드 내역에 없는 앱 알림';
+      }
+      if (why) out.push({ id: t.id, ym: t.ym, d: t.d, m: t.m, a: t.a, why: why, ask: ask });
     });
     return out;
   }
@@ -420,7 +436,7 @@ var Logic = (function () {
   /* ---------- 명세서 비교 ---------- */
   function pgShop(m) { return tidyShop(String(m).replace(/^(한국정보통신|카카오|나이스|PAYCO_NICE|PAYCO|토스페이먼츠|씨제이시스템즈(\(주\))?|NICE|KCP|이니시스)\s*[\u2010-\u2015-]\s*(?=\S)/i, '')); }
   function diff(s, st) {
-    var rows = st.rows.map(function (r, i) { return { i: i, d: r.d, a: r.a, m: pgShop(r.m), full: r.m, who: r.who || '' }; });
+    var rows = st.rows.map(function (r, i) { return { i: i, d: r.d, a: r.a, m: pgShop(r.m), full: r.m, who: r.who || '', c: r.c || '' }; });
     var app = s.tx.filter(function (t) { return t.ym === st.ym && t.shared; });
     var ru = {}, au = {}, pairs = [];
     function pass(ok) {
@@ -441,19 +457,20 @@ var Logic = (function () {
     pass(function (r, t) { return r.a === t.a && Math.abs(r.d - t.d) <= 10 && (nearShop(r.m, t.m) || /알 수 없는/.test(t.m)); });
     pass(function (r, t) { return (t.needKrw || t.fx) && Math.abs(r.d - t.d) <= 1 && nearShop(r.m, t.m); });
     pass(function (r, t) { return Math.abs(r.d - t.d) <= 1 && nearShop(r.m, t.m) && t.a > 0 && r.a > 0 && Math.abs(r.a - t.a) <= Math.max(r.a, t.a) * .2; });
-    var out = { ym: st.ym, n: rows.length, same: 0, miss: [], extra: [], amt: [], who: [], sum: { stmt: 0, me: 0, mg: 0, etc: 0, pending: 0 } };
+    var out = { ym: st.ym, n: rows.length, same: 0, miss: [], extra: [], amt: [], who: [], cat: [], sum: { stmt: 0, me: 0, mg: 0, etc: 0, pending: 0 } };
     pairs.forEach(function (x) {
       if (x.r.a !== x.t.a) out.amt.push({ id: x.t.id, i: x.r.i, d: x.r.d, m: x.t.m, a: x.t.a, b: x.r.a, fx: x.t.needKrw ? x.t.fx : '' });
       else out.same++;
       if (x.r.who && x.r.who !== x.t.who) out.who.push({ id: x.t.id, d: x.r.d, m: x.r.m, a: x.r.a, from: x.t.who, to: x.r.who });
+      if (x.r.c && x.r.c !== x.t.c) out.cat.push({ id: x.t.id, d: x.r.d, m: x.t.m, a: x.r.a, from: x.t.c, to: x.r.c });
     });
-    rows.forEach(function (r) { out.sum.stmt += r.a; if (!ru[r.i]) { var w = stmtWho(s, r); out.miss.push({ i: r.i, d: r.d, m: r.m, a: r.a, who: w.who, why: w.why, sug: w.sug || '' }); } });
+    rows.forEach(function (r) { out.sum.stmt += r.a; if (!ru[r.i]) { var w = stmtWho(s, r); out.miss.push({ i: r.i, d: r.d, m: r.m, a: r.a, who: w.who, why: w.why, sug: w.sug || '', c: r.c || catOf(s, r.m, classify(r.m)) }); } });
     // 월말 결제는 카드사 확정이 늦을 수 있어 바로 빼라고 하지 않는다
     var end = new Date(+st.ym.slice(0, 4), +st.ym.slice(5), 0).getDate();
     app.forEach(function (t) { if (!au[t.id]) out.extra.push({ id: t.id, d: t.d, m: t.m, a: t.a, who: t.who, late: t.d > end - 3 }); });
     pairs.forEach(function (x) { var v = x.r.who || x.t.who; out.sum[v === 'me' || v === 'mg' || v === 'pending' ? v : 'etc'] += x.r.a; });
     out.miss.forEach(function (x) { out.sum[x.who === 'me' || x.who === 'mg' || x.who === 'pending' ? x.who : 'etc'] += x.a; });
-    out.clean = !out.miss.length && !out.extra.length && !out.amt.length && !out.who.length;
+    out.clean = !out.miss.length && !out.extra.length && !out.amt.length && !out.who.length && !out.cat.length;
     out.pairs = pairs.map(function (x) { return [x.t.id, x.r.i]; });
     return out;
   }
@@ -469,6 +486,7 @@ var Logic = (function () {
     if (d.extra.length) b.push('명세서에 없는 기록 ' + d.extra.length + '건');
     if (d.amt.length) b.push('금액이 다른 결제 ' + d.amt.length + '건');
     if (d.who.length) b.push('쓴 사람이 다른 결제 ' + d.who.length + '건');
+    if (d.cat.length) b.push('분야가 다른 결제 ' + d.cat.length + '건');
     return { title: n + '월 비교 끝 · 확인할 것이 있어요', body: b.join(' · ') + '\n눌러서 확인하고 한 번에 맞추세요' };
   }
 
@@ -490,7 +508,7 @@ var Logic = (function () {
     manual: function (s, a) {
       var v = Math.round(+a.a) || 0; if (v <= 0) return { ok: false, msg: '금액을 숫자로 넣어 주세요.' };
       var card = a.pay === 'shinhan' ? '신한카드' : a.pay === 'hyundai' ? '현대카드' : '', sh = a.pay === 'hyundai';
-      var m = tidyShop(a.m) || (card ? card + ' 결제' : '현금 지출'), c = CATS.some(function (x) { return x.id === a.c; }) ? a.c : classify(m);
+      var m = tidyShop(a.m) || (card ? card + ' 결제' : '현금 지출'), c = CATS.some(function (x) { return x.id === a.c; }) ? a.c : catOf(s, m, classify(m));
       var w = decideWho(s, { a: v, m: m, shared: sh, payco: PAYCO.test(m) }, m, a.ts, true), day = dayOf('', a.ts);
       var t = { id: newId(s, 'u', a.ts), ym: day.ym, d: day.d, m: m, a: v, c: c, src: card ? 'hand' : 'cash', ts: a.ts, shared: sh, who: w.who, why: w.why };
       if (card) t.card = card; if (w.sug) t.sug = w.sug;
@@ -548,7 +566,7 @@ var Logic = (function () {
       var st = a.stmt; if (!st || !st.rows || !st.rows.length) return { ok: false, msg: '내역을 찾지 못했어요' };
       st.ts = a.ts; s.stmt = st;
       var d = diff(s, st), l = st.ok ? stmtLine(d) : { title: '내역 파일의 합계가 안 맞아요', body: (st.problem || '') + '\n눌러서 확인해 주세요' };
-      if (st.ok && d.clean) { s.stmtDone = s.stmtDone || {}; s.stmtDone[st.ym] = a.ts; }
+      if (st.ok && d.clean) { s.stmtDone = s.stmtDone || {}; s.stmtDone[st.ym] = a.ts; d.pairs.forEach(function (q) { var t = find(s, q[0]); if (t) t.imp = true; }); }
       return { ok: true, clean: d.clean, note: { ch: 'settle', id: 434343, stmt: true, title: l.title, body: l.body } };
     },
     stmtApply: function (s, a) {
@@ -562,10 +580,11 @@ var Logic = (function () {
       d.miss.forEach(function (x) {
         if (skip['m' + x.i]) return;
         var ts = new Date(y, mo - 1, x.d, 12).getTime() + x.i;
-        var t = { id: newId(s, 'c', ts), ym: st.ym, d: x.d, m: x.m, a: x.a, c: classify(x.m), src: 'card', ts: ts, imp: true, card: '현대카드', shared: true, who: x.who, why: x.why };
+        var t = { id: newId(s, 'c', ts), ym: st.ym, d: x.d, m: x.m, a: x.a, c: x.c, src: 'card', ts: ts, imp: true, card: '현대카드', shared: true, who: x.who, why: x.why };
         if (x.sug) t.sug = x.sug; s.tx.push(t); n++;
       });
-      d.pairs.forEach(function (q) { var t = find(s, q[0]), r = st.rows[q[1]]; if (!t) return; t.imp = true; t.d = r.d; if (/알 수 없는/.test(t.m)) { t.m = pgShop(r.m); t.c = classify(t.m); } });
+      d.pairs.forEach(function (q) { var t = find(s, q[0]), r = st.rows[q[1]]; if (!t) return; t.imp = true; t.d = r.d; if (/알 수 없는/.test(t.m)) { t.m = pgShop(r.m); t.c = catOf(s, t.m, classify(t.m)); } });
+      if (!skip.c) { d.cat.forEach(function (x) { var t = find(s, x.id); t.c = x.to; learnCat(s, t.m, x.to); n++; }); d.miss.forEach(function (x) { learnCat(s, x.m, x.c); }); }
       s.stmtDone = s.stmtDone || {}; s.stmtDone[st.ym] = a.ts;
       return { ok: true, n: n, msg: n + '건을 명세서에 맞췄어요' };
     },
@@ -582,6 +601,7 @@ var Logic = (function () {
       if (empty && x.budget > 0) s.budget = Math.round(x.budget);
       for (k in x.rules || {}) if (empty || !s.rules[k]) s.rules[k] = x.rules[k];
       for (k in x.apps || {}) if (!s.apps[k] || !s.apps[k].mode) s.apps[k] = x.apps[k];
+      for (k in x.cats || {}) { s.cats = s.cats || {}; if (!s.cats[k]) s.cats[k] = x.cats[k]; }
       if (x.stmtDone) { s.stmtDone = s.stmtDone || {}; for (k in x.stmtDone) if (!s.stmtDone[k]) s.stmtDone[k] = x.stmtDone[k]; }
       return { ok: true, n: add.length, msg: add.length ? '기록 ' + add.length + '건을 가져왔어요' : '이미 모두 들어 있어요' };
     },
@@ -601,10 +621,16 @@ var Logic = (function () {
     var cur = ymOf(a.ts), sel = /^\d{4}-\d{2}$/.test(a.ym || '') ? a.ym : cur, ms = {}; ms[cur] = 1;
     s.tx.forEach(function (t) { if (t.ym) ms[t.ym] = 1; });
     return {
-      budget: s.budget, total: s.tx.length, ym: sel, months: Object.keys(ms).sort(), tx: s.tx.filter(function (t) { return t.ym === sel; }), rules: s.rules, last: s.last || null,
+      budget: s.budget, total: s.tx.length, done: isDone(s, sel, cur), ym: sel, months: Object.keys(ms).sort(), tx: s.tx.filter(function (t) { return t.ym === sel; }), rules: s.rules, last: s.last || null,
       apps: s.apps, blocked: s.blocked.slice().reverse(), suspects: suspects(s), stmt: s.stmt ? { ym: s.stmt.ym, file: s.stmt.file, ok: s.stmt.ok, problem: s.stmt.problem, diff: diff(s, s.stmt) } : null
     };
   };
+  // 명세서와 맞춘 달인지 (예전에 명세서로 채운 달도)
+  function isDone(s, ym, cur) {
+    if (s.stmtDone && s.stmtDone[ym]) return true;
+    var sh = s.tx.filter(function (t) { return t.ym === ym && t.shared; });
+    return ym < cur && sh.length > 0 && sh.every(function (t) { return t.imp; });
+  }
   READ.suspects = function (s) { return suspects(s); };
 
   /** 앱과 화면이 부르는 유일한 입구. 글자(JSON)를 받고 글자(JSON)를 돌려준다. */
@@ -631,7 +657,7 @@ var Logic = (function () {
   }
 
   return {
-    VERSION: VERSION, run: run, selfTest: selfTest, CATS: CATS, WHO: WHO, CARD: CARD, SRCN: SRCN, QUOTES: QUOTES,
+    VERSION: VERSION, run: run, selfTest: selfTest, CATS: CATS, WHO: WHO, CARD: CARD, CARDNO: CARDNO, PAYDAY: PAYDAY, showName: showName, SRCN: SRCN, QUOTES: QUOTES,
     classify: classify, chainKey: chainKey, fmt: fmt, parse: parse, amountOf: amountOf, diff: diff, suspects: suspects, norm: norm, defaultMode: defaultMode, tidyShop: tidyShop
   };
 })();
